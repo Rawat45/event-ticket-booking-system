@@ -3,9 +3,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, engine
+from app.models.booking import Booking  # noqa: F401
 from app.models.event import Event  # noqa: F401
 from app.models.user import User  # noqa: F401
-from app.routers import auth, events
+from app.routers import auth, bookings, events
 
 Base.metadata.create_all(bind=engine)
 
@@ -27,6 +28,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(events.router)
+app.include_router(bookings.router)
 
 
 @app.get("/health")

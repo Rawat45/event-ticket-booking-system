@@ -1,4 +1,5 @@
 from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy.orm import relationship
 
 from app.database import Base
 
@@ -14,3 +15,5 @@ class Event(Base):
     date_time = Column(DateTime, index=True, nullable=False)
     ticket_price = Column(Float, nullable=False)
     seats_available = Column(Integer, nullable=False)
+
+    bookings = relationship("Booking", back_populates="event", cascade="all, delete-orphan")

@@ -89,6 +89,11 @@ class EventService:
 
         return self.repo.save(event)
 
+    def add_seats(self, event_id: int, seats: int) -> Event:
+        event = self._get_or_404(event_id)
+        event.seats_available += seats
+        return self.repo.save(event)
+
     def delete_event(self, event_id: int) -> None:
         event = self._get_or_404(event_id)
         self.repo.delete(event)
