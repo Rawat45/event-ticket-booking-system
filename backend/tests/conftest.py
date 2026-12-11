@@ -31,3 +31,27 @@ def client():
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+def register_and_get_headers(client, name: str, email: str, role: str = "user") -> dict:
+    password = "TestPassword123!"
+    client.post(
+        "/api/auth/register",
+        json={"name": name, "email": email, "password": password, "role": role},
+    )
+    login_resp = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+    token = login_resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def admin_headers(client):
+    return register_and_get_headers(client, "Admin User", "admin@test.com", role="admin")
+
+
+@pytest.fixture
+def user_headers(client):
+    return register_and_get_headers(client, "Regular User", "user@test.com", role="user")
