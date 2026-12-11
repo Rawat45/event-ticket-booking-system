@@ -1,12 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
-
-def to_utc_naive(dt: datetime) -> datetime:
-    if dt.tzinfo is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
-    return dt
+from app.time_utils import ensure_utc_aware
 
 
 class EventCreateRequest(BaseModel):
@@ -43,7 +39,5 @@ class EventResponse(BaseModel):
 
     @field_validator("date_time", mode="after")
     @classmethod
-    def ensure_utc_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc)
+    def serialize_utc(cls, value: datetime) -> datetime:
+        return ensure_utc_aware(value)

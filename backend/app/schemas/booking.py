@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.schemas.event import EventResponse
+from app.time_utils import ensure_utc_aware
 
 
 class AddSeatsRequest(BaseModel):
@@ -27,7 +28,5 @@ class BookingResponse(BaseModel):
 
     @field_validator("booked_at", mode="after")
     @classmethod
-    def ensure_utc_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc)
+    def serialize_utc(cls, value: datetime) -> datetime:
+        return ensure_utc_aware(value)

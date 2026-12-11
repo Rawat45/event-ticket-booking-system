@@ -1,11 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
 from app.repositories.event_repository import EventRepository
-from app.schemas.event import EventCreateRequest, EventUpdateRequest, to_utc_naive
+from app.schemas.event import EventCreateRequest, EventUpdateRequest
+from app.time_utils import now_utc_naive, to_utc_naive
 
 
 class EventService:
@@ -15,19 +16,20 @@ class EventService:
     def _get_or_404(self, event_id: int) -> Event:
         event = self.repo.get_by_id(event_id)
         if not event:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Event not found.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found.")
         return event
+
+    def _ensure_unique_code(self, code: str, exclude_event_id: Optional[int] = None) -> None:
+        existing = self.repo.get_by_code(code)
+        if existing and existing.id != exclude_event_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Event code '{code}' already exists.",
+            )
 
     def create_event(self, payload: EventCreateRequest) -> Event:
         normalized_code = payload.event_code.strip()
-        if self.repo.get_by_code(normalized_code):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Event code '{normalized_code}' already exists.",
-            )
+        self._ensure_unique_code(normalized_code)
         event = Event(
             event_code=normalized_code,
             name=payload.name.strip(),
@@ -40,8 +42,7 @@ class EventService:
         return self.repo.create(event)
 
     def list_upcoming_events(self) -> List[Event]:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        return self.repo.list_upcoming(now_utc)
+        return self.repo.list_upcoming(now_utc_naive())
 
     def search_events(
         self,
@@ -67,21 +68,16 @@ class EventService:
         event = self._get_or_404(event_id)
         updates = payload.model_dump(exclude_unset=True)
 
-        if "event_code" in updates and updates["event_code"] is not None:
+        if updates.get("event_code") is not None:
             new_code = updates["event_code"].strip()
-            existing = self.repo.get_by_code(new_code)
-            if existing and existing.id != event.id:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Event code '{new_code}' already exists.",
-                )
+            self._ensure_unique_code(new_code, exclude_event_id=event.id)
             updates["event_code"] = new_code
 
         for text_field in ("name", "venue", "category"):
-            if text_field in updates and updates[text_field] is not None:
+            if updates.get(text_field) is not None:
                 updates[text_field] = updates[text_field].strip()
 
-        if "date_time" in updates and updates["date_time"] is not None:
+        if updates.get("date_time") is not None:
             updates["date_time"] = to_utc_naive(updates["date_time"])
 
         for field, value in updates.items():
