@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+.pytest_cache/
+.env
+
+# Node / Frontend
+node_modules/
+dist/
+.env.local
+
+# macOS
+.DS_Store
