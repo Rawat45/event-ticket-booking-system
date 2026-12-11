@@ -1,4 +1,4 @@
-name: Backend CI
+name: Full-Stack CI
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main, master]
 
 jobs:
-  test:
+  backend-tests:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,3 +24,19 @@ jobs:
           pip install -r requirements.txt
       - name: Run pytest
         run: pytest -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build
