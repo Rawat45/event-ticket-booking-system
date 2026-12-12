@@ -13,3 +13,6 @@ dist/
 
 # macOS
 .DS_Store
+
+# Git submission bundle
+*.bundle
