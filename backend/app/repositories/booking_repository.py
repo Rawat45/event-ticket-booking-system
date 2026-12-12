@@ -1,4 +1,5 @@
 from typing import List, Optional
+from sqlalchemy import update
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.booking import Booking
@@ -35,3 +36,16 @@ class BookingRepository:
         self.db.commit()
         self.db.refresh(booking)
         return booking
+
+    def mark_cancelled_if_confirmed(self, booking_id: int, user_id: int) -> bool:
+        """Atomically transition a confirmed booking to cancelled once."""
+        result = self.db.execute(
+            update(Booking)
+            .where(
+                Booking.id == booking_id,
+                Booking.user_id == user_id,
+                Booking.status == "confirmed",
+            )
+            .values(status="cancelled")
+        )
+        return result.rowcount == 1

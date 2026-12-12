@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -9,6 +10,7 @@ from app.security import create_access_token, hash_password, verify_password
 
 class AuthService:
     def __init__(self, db: Session):
+        self.db = db
         self.repo = UserRepository(db)
 
     def register(self, payload: UserRegisterRequest) -> User:
@@ -19,12 +21,19 @@ class AuthService:
                 detail="An account with this email already exists.",
             )
         hashed = hash_password(payload.password)
-        return self.repo.create(
-            name=payload.name.strip(),
-            email=normalized_email,
-            password_hash=hashed,
-            role=payload.role,
-        )
+        try:
+            return self.repo.create(
+                name=payload.name.strip(),
+                email=normalized_email,
+                password_hash=hashed,
+                role=payload.role,
+            )
+        except IntegrityError:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists.",
+            )
 
     def login(self, payload: LoginRequest) -> TokenResponse:
         normalized_email = payload.email.lower().strip()

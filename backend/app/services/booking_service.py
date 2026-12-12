@@ -12,19 +12,15 @@ from app.time_utils import now_utc_naive
 
 class BookingService:
     def __init__(self, db: Session):
+        self.db = db
         self.booking_repo = BookingRepository(db)
         self.event_repo = EventRepository(db)
 
-    def _validate_booking_eligibility(self, event: Event, tickets: int) -> None:
+    def _validate_event_not_started(self, event: Event) -> None:
         if event.date_time <= now_utc_naive():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot book tickets for an event that has already started or passed.",
-            )
-        if tickets > event.seats_available:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Only {event.seats_available} seat(s) available for this event.",
             )
 
     def _validate_cancellation_eligibility(self, booking: Booking, user: User) -> None:
@@ -49,9 +45,16 @@ class BookingService:
         if not event:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found.")
 
-        self._validate_booking_eligibility(event, tickets)
+        self._validate_event_not_started(event)
 
-        event.seats_available -= tickets
+        if not self.event_repo.decrement_seats_if_available(event.id, tickets):
+            self.db.rollback()
+            self.db.refresh(event)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Only {event.seats_available} seat(s) available for this event.",
+            )
+
         booking = Booking(
             user_id=user.id,
             event_id=event.id,
@@ -72,6 +75,14 @@ class BookingService:
 
         self._validate_cancellation_eligibility(booking, user)
 
-        booking.status = "cancelled"
-        booking.event.seats_available += booking.tickets
-        return self.booking_repo.save(booking)
+        if not self.booking_repo.mark_cancelled_if_confirmed(booking.id, user.id):
+            self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This booking has already been cancelled.",
+            )
+
+        self.event_repo.increment_seats(booking.event_id, booking.tickets)
+        self.db.commit()
+        self.db.expire_all()
+        return self.booking_repo.get_by_id(booking_id)

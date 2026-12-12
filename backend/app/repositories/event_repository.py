@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
@@ -60,6 +61,24 @@ class EventRepository:
         self.db.commit()
         self.db.refresh(event)
         return event
+
+    def decrement_seats_if_available(self, event_id: int, tickets: int) -> bool:
+        """Atomically deduct seats only when enough inventory remains."""
+        result = self.db.execute(
+            update(Event)
+            .where(Event.id == event_id, Event.seats_available >= tickets)
+            .values(seats_available=Event.seats_available - tickets)
+        )
+        return result.rowcount == 1
+
+    def increment_seats(self, event_id: int, seats: int) -> bool:
+        """Atomically add seats to prevent lost updates under concurrent writes."""
+        result = self.db.execute(
+            update(Event)
+            .where(Event.id == event_id)
+            .values(seats_available=Event.seats_available + seats)
+        )
+        return result.rowcount == 1
 
     def delete(self, event: Event) -> None:
         self.db.delete(event)

@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import List, Optional
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
@@ -11,6 +12,7 @@ from app.time_utils import now_utc_naive, to_utc_naive
 
 class EventService:
     def __init__(self, db: Session):
+        self.db = db
         self.repo = EventRepository(db)
 
     def _get_or_404(self, event_id: int) -> Event:
@@ -39,7 +41,14 @@ class EventService:
             ticket_price=payload.ticket_price,
             seats_available=payload.seats_available,
         )
-        return self.repo.create(event)
+        try:
+            return self.repo.create(event)
+        except IntegrityError:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Event code '{normalized_code}' already exists.",
+            )
 
     def list_upcoming_events(self) -> List[Event]:
         return self.repo.list_upcoming(now_utc_naive())
@@ -54,12 +63,24 @@ class EventService:
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
     ) -> List[Event]:
+        normalized_start = to_utc_naive(start_date) if start_date else None
+        normalized_end = to_utc_naive(end_date) if end_date else None
+        if normalized_start and normalized_end and normalized_start > normalized_end:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="start_date cannot be after end_date.",
+            )
+        if min_price is not None and max_price is not None and min_price > max_price:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="min_price cannot exceed max_price.",
+            )
         return self.repo.search(
             name=name,
             venue=venue,
             category=category,
-            start_date=to_utc_naive(start_date) if start_date else None,
-            end_date=to_utc_naive(end_date) if end_date else None,
+            start_date=normalized_start,
+            end_date=normalized_end,
             min_price=min_price,
             max_price=max_price,
         )
@@ -83,12 +104,21 @@ class EventService:
         for field, value in updates.items():
             setattr(event, field, value)
 
-        return self.repo.save(event)
+        try:
+            return self.repo.save(event)
+        except IntegrityError:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Event update conflicts with an existing record.",
+            )
 
     def add_seats(self, event_id: int, seats: int) -> Event:
         event = self._get_or_404(event_id)
-        event.seats_available += seats
-        return self.repo.save(event)
+        self.repo.increment_seats(event_id, seats)
+        self.db.commit()
+        self.db.refresh(event)
+        return event
 
     def delete_event(self, event_id: int) -> None:
         event = self._get_or_404(event_id)

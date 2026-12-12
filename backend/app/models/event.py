@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy import CheckConstraint, Column, DateTime, Float, Integer, String
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -6,6 +6,10 @@ from app.database import Base
 
 class Event(Base):
     __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("seats_available >= 0", name="ck_events_seats_non_negative"),
+        CheckConstraint("ticket_price >= 0", name="ck_events_price_non_negative"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     event_code = Column(String(64), unique=True, index=True, nullable=False)
