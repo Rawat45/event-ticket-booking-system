@@ -1,13 +1,31 @@
-import { createContext, useContext, useState } from "react";
-import { api } from "../api/client";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, setUnauthorizedHandler } from "../api/client";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "ticketcraft_auth";
 
+function isTokenExpired(token) {
+  try {
+    const payloadSegment = token.split(".")[1];
+    if (!payloadSegment) return true;
+    const base64 = payloadSegment.replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64));
+    return typeof payload.exp === "number" && payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
 function loadStoredAuth() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : { token: null, user: null };
+    if (!raw) return { token: null, user: null };
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || isTokenExpired(parsed.token)) {
+      localStorage.removeItem(STORAGE_KEY);
+      return { token: null, user: null };
+    }
+    return parsed;
   } catch {
     return { token: null, user: null };
   }
@@ -16,14 +34,21 @@ function loadStoredAuth() {
 export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(loadStoredAuth);
 
-  const persist = (nextAuth) => {
+  const persist = useCallback((nextAuth) => {
     setAuth(nextAuth);
     if (nextAuth.token) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAuth));
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
-  };
+  }, []);
+
+  const logout = useCallback(() => persist({ token: null, user: null }), [persist]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
   const login = async (email, password) => {
     const data = await api.login({ email, password });
@@ -35,8 +60,6 @@ export function AuthProvider({ children }) {
     await api.register({ name, email, password, role });
     return login(email, password);
   };
-
-  const logout = () => persist({ token: null, user: null });
 
   return (
     <AuthContext.Provider

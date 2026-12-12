@@ -1,5 +1,11 @@
 const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -26,10 +32,13 @@ async function request(path, { method = "GET", body, token } = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && token && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
     let message = "Something went wrong. Please try again.";
     if (data?.detail) {
       message = Array.isArray(data.detail)
-        ? data.detail.map((err) => err.msg).join(", ")
+        ? data.detail.map((err) => err.msg || String(err)).join(", ")
         : data.detail;
     }
     throw new ApiError(message, response.status);

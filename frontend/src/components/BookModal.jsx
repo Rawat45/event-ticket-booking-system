@@ -2,12 +2,14 @@ import { useState } from "react";
 import { X, Ticket } from "lucide-react";
 
 export default function BookModal({ event, onClose, onConfirm }) {
-  const [tickets, setTickets] = useState(1);
+  const [tickets, setTickets] = useState("1");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   const maxTickets = Math.max(1, event.seats_available);
-  const totalPrice = (event.ticket_price * tickets).toFixed(2);
+  const parsedTickets = Number(tickets);
+  const displayCount = Number.isFinite(parsedTickets) && parsedTickets > 0 ? parsedTickets : 0;
+  const totalPrice = (event.ticket_price * displayCount).toFixed(2);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,7 +79,7 @@ export default function BookModal({ event, onClose, onConfirm }) {
               step={1}
               required
               value={tickets}
-              onChange={(e) => setTickets(Number(e.target.value))}
+              onChange={(e) => setTickets(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
             />
           </div>

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Pencil, Trash2, Users } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+
+const PRESET_CATEGORIES = ["concert", "conference", "sports", "theatre"];
 
 const EMPTY_FORM = {
   event_code: "",
@@ -31,10 +33,16 @@ export default function AdminPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const flashTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => clearTimeout(flashTimerRef.current);
+  }, []);
 
   const flash = (text) => {
+    clearTimeout(flashTimerRef.current);
     setMessage(text);
-    setTimeout(() => setMessage(""), 3500);
+    flashTimerRef.current = setTimeout(() => setMessage(""), 3500);
   };
 
   const loadAllEvents = async () => {
@@ -215,10 +223,14 @@ export default function AdminPage() {
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              <option value="concert">Concert</option>
-              <option value="conference">Conference</option>
-              <option value="sports">Sports</option>
-              <option value="theatre">Theatre</option>
+              {PRESET_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat} className="capitalize">
+                  {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                </option>
+              ))}
+              {form.category && !PRESET_CATEGORIES.includes(form.category) && (
+                <option value={form.category}>{form.category}</option>
+              )}
             </select>
           </div>
           <div>

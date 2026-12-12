@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Calendar, MapPin, Search, RotateCcw, Users, Ticket } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -21,7 +21,7 @@ const CATEGORY_COLORS = {
   theatre: "bg-amber-50 text-amber-700 border-amber-200",
 };
 
-export default function EventsPage({ onBooked }) {
+export default function EventsPage() {
   const { token } = useAuth();
   const [events, setEvents] = useState([]);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -29,6 +29,11 @@ export default function EventsPage({ onBooked }) {
   const [error, setError] = useState("");
   const [banner, setBanner] = useState("");
   const [selectedEvent, setSelectedEvent] = useState(null);
+  const bannerTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => clearTimeout(bannerTimerRef.current);
+  }, []);
 
   const loadUpcoming = async () => {
     setLoading(true);
@@ -52,6 +57,24 @@ export default function EventsPage({ onBooked }) {
     const hasFilter = Object.values(filters).some((v) => String(v).trim() !== "");
     if (!hasFilter) {
       return loadUpcoming();
+    }
+
+    if (
+      filters.min_price !== "" &&
+      filters.max_price !== "" &&
+      Number(filters.min_price) > Number(filters.max_price)
+    ) {
+      setError("Minimum price cannot exceed maximum price.");
+      return;
+    }
+
+    if (
+      filters.start_date &&
+      filters.end_date &&
+      new Date(filters.start_date) > new Date(filters.end_date)
+    ) {
+      setError("Start date cannot be after end date.");
+      return;
     }
 
     setLoading(true);
@@ -82,10 +105,10 @@ export default function EventsPage({ onBooked }) {
 
   const handleBookConfirm = async (eventId, tickets) => {
     await api.bookTickets(eventId, tickets, token);
+    clearTimeout(bannerTimerRef.current);
     setBanner(`Successfully booked ${tickets} ticket${tickets > 1 ? "s" : ""}!`);
-    setTimeout(() => setBanner(""), 4000);
+    bannerTimerRef.current = setTimeout(() => setBanner(""), 4000);
     await loadUpcoming();
-    onBooked?.();
   };
 
   return (
