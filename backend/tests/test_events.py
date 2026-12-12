@@ -151,3 +151,57 @@ def test_search_events_with_filters(client, admin_headers, user_headers):
     )
     assert by_date.status_code == 200
     assert [e["event_code"] for e in by_date.json()] == ["SRCH-2"]
+
+
+def test_create_and_update_event_rejects_whitespace_only_fields(client, admin_headers):
+    bad_create = client.post(
+        "/api/events",
+        json=make_event_payload(event_code="WS-01", name="   "),
+        headers=admin_headers,
+    )
+    assert bad_create.status_code == 422
+
+    ev = client.post(
+        "/api/events",
+        json=make_event_payload(event_code="WS-02"),
+        headers=admin_headers,
+    ).json()
+
+    bad_update = client.put(
+        f"/api/events/{ev['id']}",
+        json={"venue": "   "},
+        headers=admin_headers,
+    )
+    assert bad_update.status_code == 422
+
+
+def test_update_event_rejects_explicit_null_values(client, admin_headers):
+    ev = client.post(
+        "/api/events",
+        json=make_event_payload(event_code="NULL-01"),
+        headers=admin_headers,
+    ).json()
+
+    resp = client.put(
+        f"/api/events/{ev['id']}",
+        json={"name": None, "ticket_price": None},
+        headers=admin_headers,
+    )
+    assert resp.status_code in (400, 422)
+
+
+def test_search_events_invalid_ranges_rejected(client, user_headers):
+    bad_price = client.get(
+        "/api/events/search?min_price=5000&max_price=1000",
+        headers=user_headers,
+    )
+    assert bad_price.status_code in (400, 422)
+
+    start_date = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat()
+    end_date = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    bad_dates = client.get(
+        "/api/events/search",
+        params={"start_date": start_date, "end_date": end_date},
+        headers=user_headers,
+    )
+    assert bad_dates.status_code in (400, 422)

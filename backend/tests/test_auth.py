@@ -83,3 +83,41 @@ def test_login_invalid_password_rejected(client):
         },
     )
     assert response.status_code == 401
+
+
+def test_register_whitespace_only_name_rejected(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "   ",
+            "email": "blankname@example.com",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_register_multibyte_password_over_72_bytes_rejected(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Unicode User",
+            "email": "unicode@example.com",
+            "password": "🔒" * 25,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_register_response_created_at_includes_utc_timezone(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "TZ User",
+            "email": "tzuser@example.com",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert response.status_code == 201
+    created_at = response.json()["created_at"]
+    assert created_at.endswith("Z") or created_at.endswith("+00:00")

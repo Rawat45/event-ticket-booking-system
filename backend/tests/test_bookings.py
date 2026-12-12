@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from tests.conftest import register_and_get_headers
@@ -131,3 +132,39 @@ def test_only_booking_owner_can_cancel_and_not_after_event_starts(client, admin_
 
     too_late = client.post(f"/api/bookings/{booking['id']}/cancel", headers=user_headers)
     assert too_late.status_code == 400
+
+
+def test_concurrent_bookings_cannot_oversell_seats(client, admin_headers, user_headers):
+    second_user = register_and_get_headers(client, "Second User", "second@test.com", role="user")
+    event = create_sample_event(client, admin_headers, event_code="RACE-BK", seats=10)
+
+    def attempt_book(headers):
+        return client.post(f"/api/events/{event['id']}/book", json={"tickets": 6}, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt_book, [user_headers, second_user]))
+
+    statuses = sorted(r.status_code for r in results)
+    assert statuses == [201, 400]
+
+    upcoming = client.get("/api/events", headers=user_headers).json()
+    ev = next(e for e in upcoming if e["id"] == event["id"])
+    assert ev["seats_available"] == 4
+
+
+def test_concurrent_cancellations_restore_seats_only_once(client, admin_headers, user_headers):
+    event = create_sample_event(client, admin_headers, event_code="RACE-CN", seats=10)
+    booking = client.post(f"/api/events/{event['id']}/book", json={"tickets": 4}, headers=user_headers).json()
+
+    def attempt_cancel(_):
+        return client.post(f"/api/bookings/{booking['id']}/cancel", headers=user_headers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt_cancel, [1, 2]))
+
+    statuses = sorted(r.status_code for r in results)
+    assert statuses == [200, 400]
+
+    upcoming = client.get("/api/events", headers=user_headers).json()
+    ev = next(e for e in upcoming if e["id"] == event["id"])
+    assert ev["seats_available"] == 10
